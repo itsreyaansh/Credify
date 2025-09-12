@@ -67,6 +67,21 @@ def get_db() -> Generator[Session, None, None]:
 def create_tables():
     """Create all database tables"""
     logger.info("Creating database tables...")
+    
+    # Import all models to register them with SQLAlchemy
+    try:
+        from app.models import (
+            User, Organization, Certificate, FraudDetection, VerificationRequest,
+            UserSession, UserActivity, OrganizationApproval, OrganizationAffiliation,
+            CertificateVersion, CertificateTag, DuplicateCertificate, FraudPattern,
+            FraudAlert, FraudStatistics, BatchVerificationRequest, VerificationAnalytics,
+            VerificationQueue
+        )
+        logger.info("✅ Models imported successfully")
+    except ImportError as e:
+        logger.warning(f"⚠️  Some models could not be imported: {e}")
+    
+    # Create all tables
     Base.metadata.create_all(bind=engine)
     logger.info("✅ Database tables created successfully")
 
@@ -81,8 +96,9 @@ def drop_tables():
 def test_connection() -> bool:
     """Test database connection"""
     try:
+        from sqlalchemy import text
         with engine.connect() as connection:
-            connection.execute("SELECT 1")
+            connection.execute(text("SELECT 1"))
         logger.info("✅ Database connection successful")
         return True
     except Exception as e:
@@ -96,7 +112,8 @@ def seed_demo_data():
     db = SessionLocal()
     try:
         from app.models import User, Organization
-        from app.utils import get_password_hash
+        from app.models.user import UserRole
+        from app.utils.security import get_password_hash
         
         logger.info("Seeding demo data...")
         
@@ -106,15 +123,22 @@ def seed_demo_data():
             return
         
         # Create demo organization
+        from app.models.organization import OrganizationType, RecognitionStatus
         ranchi_university = Organization(
             name="Ranchi University",
-            organization_code="RU2023",
-            organization_type="university",
+            short_name="RU",
+            type=OrganizationType.UNIVERSITY,
+            state_code="JH",
+            city="Ranchi",
             address="Ranchi, Jharkhand, India",
-            contact_email="info@ranchiuniversity.ac.in",
-            contact_phone="+91-651-2300000",
-            website="https://www.ranchiuniversity.ac.in",
-            is_verified=True
+            contact_info={
+                "email": "info@ranchiuniversity.ac.in",
+                "phone": "+91-651-2300000"
+            },
+            website_url="https://www.ranchiuniversity.ac.in",
+            recognition_status=RecognitionStatus.VERIFIED,
+            registration_number="RU2023",
+            establishment_year="1960"
         )
         db.add(ranchi_university)
         
@@ -122,8 +146,8 @@ def seed_demo_data():
         super_admin = User(
             full_name="Super Administrator",
             email="admin@credify.gov.in",
-            hashed_password=get_password_hash("admin123"),
-            role="super_admin",
+            password_hash=get_password_hash("admin123"),
+            role=UserRole.CENTRAL_ADMIN,
             is_active=True,
             email_verified=True
         )
@@ -137,8 +161,8 @@ def seed_demo_data():
         ranchi_admin = User(
             full_name="Ranchi University Administrator",
             email="admin@ranchiuniversity.ac.in",
-            hashed_password=get_password_hash("ranchi123"),
-            role="admin",
+            password_hash=get_password_hash("ranchi123"),
+            role=UserRole.ISSUER_ADMIN,
             organization_id=ranchi_id,
             is_active=True,
             email_verified=True
@@ -148,8 +172,8 @@ def seed_demo_data():
         demo_user = User(
             full_name="Demo Student",
             email="demo@student.in",
-            hashed_password=get_password_hash("demo123"),
-            role="user",
+            password_hash=get_password_hash("demo123"),
+            role=UserRole.PUBLIC_USER,
             is_active=True,
             email_verified=True
         )
@@ -171,10 +195,11 @@ def seed_demo_data():
 def check_database_health() -> dict:
     """Check database health and return status"""
     try:
+        from sqlalchemy import text
         db = SessionLocal()
         
         # Test basic connectivity
-        db.execute("SELECT 1")
+        db.execute(text("SELECT 1"))
         
         # Get basic statistics
         from app.models import User, Organization

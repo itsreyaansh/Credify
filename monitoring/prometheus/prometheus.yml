@@ -1,0 +1,160 @@
+# Prometheus Configuration for Credify Platform
+# Team GenuineGurus - SIH 2025
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    project: 'credify'
+    team: 'genuinegurus'
+    environment: 'production'
+
+rule_files:
+  - "/etc/prometheus/rules/*.yml"
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+          - alertmanager:9093
+
+scrape_configs:
+  # Prometheus itself
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Credify Backend (Production)
+  - job_name: 'credify-backend'
+    static_configs:
+      - targets: ['credify-backend:8000']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+    scrape_timeout: 10s
+    params:
+      format: ['prometheus']
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: credify-backend:8000
+
+  # Credify Demo Backend
+  - job_name: 'credify-demo'
+    static_configs:
+      - targets: ['credify-demo:8000']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+    scrape_timeout: 10s
+    params:
+      format: ['prometheus']
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: credify-demo:8000
+
+  # PostgreSQL Database
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres:5432']
+    metrics_path: '/metrics'
+    scrape_interval: 60s
+    scrape_timeout: 10s
+
+  # Redis Cache
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis:6379']
+    metrics_path: '/metrics'
+    scrape_interval: 60s
+    scrape_timeout: 10s
+
+  # Node Exporter - System Metrics
+  - job_name: 'node-exporter'
+    static_configs:
+      - targets: ['node-exporter:9100']
+    scrape_interval: 30s
+    scrape_timeout: 10s
+
+  # Nginx Reverse Proxy
+  - job_name: 'nginx'
+    static_configs:
+      - targets: ['nginx:80']
+    metrics_path: '/nginx_status'
+    scrape_interval: 30s
+    scrape_timeout: 10s
+
+  # Elasticsearch
+  - job_name: 'elasticsearch'
+    static_configs:
+      - targets: ['elasticsearch:9200']
+    metrics_path: '/_prometheus/metrics'
+    scrape_interval: 60s
+    scrape_timeout: 10s
+
+  # Health Checks - Production
+  - job_name: 'credify-health-production'
+    static_configs:
+      - targets: ['credify.reyaansh.tech']
+    metrics_path: '/health'
+    scheme: https
+    scrape_interval: 30s
+    scrape_timeout: 10s
+    params:
+      module: [http_2xx]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # Health Checks - Demo
+  - job_name: 'credify-health-demo'
+    static_configs:
+      - targets: ['demo.reyaansh.tech']
+    metrics_path: '/health'
+    scheme: https
+    scrape_interval: 30s
+    scrape_timeout: 10s
+    params:
+      module: [http_2xx]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # SIH Demo Specific Metrics
+  - job_name: 'sih-demo-metrics'
+    static_configs:
+      - targets: ['demo.reyaansh.tech']
+    metrics_path: '/api/sih-demo/metrics'
+    scheme: https
+    scrape_interval: 15s  # More frequent for demo
+    scrape_timeout: 10s
+    params:
+      format: ['prometheus']
+
+# Custom metric relabeling for team identification
+metric_relabel_configs:
+  - source_labels: [__name__]
+    regex: 'credify_.*'
+    target_label: team
+    replacement: 'genuinegurus'
+  - source_labels: [__name__]
+    regex: 'credify_.*'
+    target_label: project
+    replacement: 'credify'
+  - source_labels: [__name__]
+    regex: 'credify_.*'
+    target_label: sih_year
+    replacement: '2025'

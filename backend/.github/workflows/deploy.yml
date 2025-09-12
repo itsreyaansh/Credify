@@ -1,0 +1,130 @@
+name: Deploy Credify to Production
+# Smart India Hackathon 2025 - Team GenuineGurus
+# Team Leader: Reyaansh Jhaveri
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+env:
+  PYTHON_VERSION: '3.11'
+  NODE_VERSION: '18'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    name: 🧪 Test & Validate
+    
+    steps:
+    - name: 📥 Checkout code
+      uses: actions/checkout@v4
+
+    - name: 🐍 Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+
+    - name: 📦 Cache Python dependencies
+      uses: actions/cache@v3
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
+
+    - name: 🔧 Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install pytest pytest-asyncio httpx
+
+    - name: 🧪 Run SIH Demo Validation
+      run: |
+        python test_sih_demo.py
+
+    - name: 📊 Generate Demo Data
+      run: |
+        python app/test_data/demo_certificates.py
+
+    - name: ✅ Health Check
+      run: |
+        python -c "
+        import sys
+        sys.path.append('.')
+        from app.database import test_connection
+        from app.config import get_settings
+        print('✅ Configuration and imports working')
+        "
+
+  deploy-railway:
+    needs: test
+    runs-on: ubuntu-latest
+    name: 🚀 Deploy to Railway
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    
+    steps:
+    - name: 📥 Checkout code
+      uses: actions/checkout@v4
+
+    - name: 🚂 Deploy to Railway
+      uses: railwayapp/railway-deploy-action@v1.1.0
+      with:
+        service: credify-backend
+      env:
+        RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+
+  deploy-render:
+    needs: test
+    runs-on: ubuntu-latest
+    name: 🎨 Deploy to Render
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    
+    steps:
+    - name: 📥 Checkout code
+      uses: actions/checkout@v4
+
+    - name: 🎨 Deploy to Render
+      uses: johnbeynon/render-deploy-action@v0.0.8
+      with:
+        service-id: ${{ secrets.RENDER_SERVICE_ID }}
+        api-key: ${{ secrets.RENDER_API_KEY }}
+
+  deploy-vercel:
+    needs: test
+    runs-on: ubuntu-latest
+    name: ⚡ Deploy API to Vercel
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    
+    steps:
+    - name: 📥 Checkout code
+      uses: actions/checkout@v4
+
+    - name: 🔧 Install Vercel CLI
+      run: npm install -g vercel
+
+    - name: ⚡ Deploy to Vercel
+      run: vercel --prod --token ${{ secrets.VERCEL_TOKEN }}
+      env:
+        VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+
+  notify:
+    needs: [deploy-railway, deploy-render, deploy-vercel]
+    runs-on: ubuntu-latest
+    name: 📢 Notify Deployment
+    if: always()
+    
+    steps:
+    - name: 📧 Send Success Notification
+      if: ${{ contains(needs.*.result, 'success') }}
+      run: |
+        echo "🎉 Credify deployed successfully!"
+        echo "🌐 Demo URL: https://demo.reyaansh.tech/api/sih-demo"
+        echo "📖 API Docs: https://demo.reyaansh.tech/api/docs"
+        echo "🏆 Ready for SIH 2025 presentation!"
+
+    - name: ❌ Send Failure Notification
+      if: ${{ contains(needs.*.result, 'failure') }}
+      run: |
+        echo "❌ Deployment failed. Please check the logs."
+        echo "🔧 Contact: Reyaansh Jhaveri - reyaansh@demo.reyaansh.tech"

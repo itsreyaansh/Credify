@@ -27,12 +27,12 @@ class Settings(BaseSettings):
     JWT_REFRESH_EXPIRE_DAYS: int = 30
     
     # CORS Settings
-    CORS_ORIGINS: List[str] = [
-        "http://localhost:3000",
-        "https://credify.reyaansh.tech",
-        "https://admin.credify.reyaansh.tech",
-        "https://demo.credify.reyaansh.tech"
-    ]
+    CORS_ORIGINS: str = "http://localhost:3000,http://localhost:8000,http://127.0.0.1:3000,http://127.0.0.1:8000"
+    
+    @property
+    def cors_origins_list(self) -> List[str]:
+        """Convert CORS_ORIGINS string to list"""
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",")]
     
     # Redis Settings (Optional)
     REDIS_URL: Optional[str] = None
@@ -52,13 +52,23 @@ class Settings(BaseSettings):
     
     # File Upload Settings
     MAX_FILE_SIZE: int = 10 * 1024 * 1024  # 10MB
-    ALLOWED_FILE_TYPES: List[str] = ["image/jpeg", "image/png", "image/webp", "application/pdf"]
+    ALLOWED_FILE_TYPES: str = "image/jpeg,image/png,image/webp,application/pdf"
     UPLOAD_DIR: str = "uploads"
+    
+    @property
+    def allowed_file_types_list(self) -> List[str]:
+        """Convert ALLOWED_FILE_TYPES string to list"""
+        return [ft.strip() for ft in self.ALLOWED_FILE_TYPES.split(",")]
     
     # AI/ML Settings
     OCR_CONFIDENCE_THRESHOLD: float = 0.8
     FRAUD_DETECTION_THRESHOLD: float = 0.7
-    SUPPORTED_LANGUAGES: List[str] = ["hi", "en", "bn", "ta", "te"]  # Hindi, English, Bengali, Tamil, Telugu
+    SUPPORTED_LANGUAGES: str = "hi,en,bn,ta,te"  # Hindi, English, Bengali, Tamil, Telugu
+    
+    @property
+    def supported_languages_list(self) -> List[str]:
+        """Convert SUPPORTED_LANGUAGES string to list"""
+        return [lang.strip() for lang in self.SUPPORTED_LANGUAGES.split(",")]
     
     # Rate Limiting
     RATE_LIMIT_PER_MINUTE: int = 60
@@ -69,6 +79,7 @@ class Settings(BaseSettings):
     
     # Demo Mode Settings
     DEMO_MODE: bool = True
+    SIH_DEMO_MODE: bool = True
     DEMO_DATA_PATH: str = "demo_data"
     
     # Domain Settings

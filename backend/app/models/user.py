@@ -41,7 +41,8 @@ class User(Base):
     
     # Personal information
     full_name = Column(String(255), nullable=False)
-    phone_number = Column(String(20), nullable=True)
+    phone = Column(String(20), nullable=True)
+    phone_number = Column(String(20), nullable=True)  # Alias for compatibility
     
     # Role and permissions
     role = Column(Enum(UserRole), nullable=False, default=UserRole.PUBLIC_USER)
@@ -60,6 +61,10 @@ class User(Base):
     failed_login_attempts = Column(String(10), default="0", nullable=False)
     locked_until = Column(DateTime(timezone=True), nullable=True)
     last_login = Column(DateTime(timezone=True), nullable=True)
+    login_count = Column(String(10), default="0", nullable=False)
+    last_failed_attempt = Column(DateTime(timezone=True), nullable=True)
+    password_changed_at = Column(DateTime(timezone=True), nullable=True)
+    security_settings = Column(JSON, default=dict, nullable=False)
     
     # Profile fields
     profile_picture_url = Column(Text, nullable=True)
@@ -74,7 +79,15 @@ class User(Base):
     
     # Email verification
     email_verification_token = Column(String(255), nullable=True)
+    email_verification_expires = Column(DateTime(timezone=True), nullable=True)
+    email_verified = Column(Boolean, default=False, nullable=False)
     email_verified_at = Column(DateTime(timezone=True), nullable=True)
+    
+    # Phone verification
+    phone_verification_token = Column(String(255), nullable=True)
+    phone_verification_expires = Column(DateTime(timezone=True), nullable=True)
+    phone_verified = Column(Boolean, default=False, nullable=False)
+    phone_verified_at = Column(DateTime(timezone=True), nullable=True)
     
     # Password reset
     password_reset_token = Column(String(255), nullable=True)

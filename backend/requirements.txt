@@ -72,6 +72,15 @@ flake8==6.1.0
 structlog==23.2.0
 rich==13.7.0
 
+# Advanced Authentication & Health Monitoring
+psutil>=5.9.0              # System resource monitoring
+pyotp>=2.8.0               # TOTP 2FA implementation
+qrcode[pil]>=7.4.0         # QR code generation for 2FA setup
+cryptography>=41.0.0       # Encryption for storing sensitive 2FA data
+bcrypt>=4.0.0              # Secure password hashing
+PyJWT>=2.8.0               # JWT token handling
+
 # Utils
 python-dateutil==2.8.2
 pytz==2023.3
+typing-extensions>=4.5.0   # Type hints extensions

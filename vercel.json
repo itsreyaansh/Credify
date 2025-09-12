@@ -1,0 +1,46 @@
+{
+  "version": 2,
+  "name": "credify-platform",
+  "builds": [
+    {
+      "src": "backend/app/main.py",
+      "use": "@vercel/python",
+      "config": {
+        "maxLambdaSize": "15mb"
+      }
+    }
+  ],
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "backend/app/main.py"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "frontend/index.html"
+    }
+  ],
+  "env": {
+    "ENVIRONMENT": "production",
+    "DEBUG": "false",
+    "DEMO_MODE": "true",
+    "DOMAIN": "demo.reyaansh.tech",
+    "TEAM_LEADER": "Reyaansh Jhaveri",
+    "COLLEGE_NAME": "C. K. Pithawalla College Of Engineering and Technology",
+    "SIH_DEMO_ENABLED": "true",
+    "PRIORITY_STATES": "Gujarat,Maharashtra,Jharkhand,Delhi"
+  },
+  "functions": {
+    "backend/app/main.py": {
+      "runtime": "python3.11"
+    }
+  },
+  "regions": ["bom1"],
+  "github": {
+    "enabled": true,
+    "autoDeployment": {
+      "production": true,
+      "preview": true
+    }
+  }
+}

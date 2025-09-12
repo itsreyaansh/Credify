@@ -1,0 +1,178 @@
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: credify-secrets
+  namespace: credify
+type: Opaque
+data:
+  # Base64 encoded secrets (encode with: echo -n 'value' | base64)
+  jwt-secret: Y3JlZGlmeS1wcm9kdWN0aW9uLWp3dC1zZWNyZXQtY2hhbmdlLXRoaXM=
+  db-password: Y3JlZGlmeV9wYXNzd29yZA==
+  redis-password: cmVkaXNfcGFzc3dvcmQ=
+  
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: credify-config
+  namespace: credify
+data:
+  ENVIRONMENT: "production"
+  DEBUG: "false"
+  LOG_LEVEL: "INFO"
+  DEMO_MODE: "false"
+  DATABASE_HOST: "credify-postgres"
+  DATABASE_PORT: "5432"
+  DATABASE_NAME: "credify_db"
+  DATABASE_USER: "credify_user"
+  REDIS_HOST: "credify-redis"
+  REDIS_PORT: "6379"
+  CORS_ORIGINS: "https://credify.reyaansh.tech,https://api.credify.reyaansh.tech"
+  MAX_FILE_SIZE: "10485760"
+  RATE_LIMIT_PER_MINUTE: "60"
+  
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: credify-backend
+  namespace: credify
+  labels:
+    app: credify-backend
+    component: api
+    tier: backend
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: credify-backend
+  template:
+    metadata:
+      labels:
+        app: credify-backend
+        component: api
+        tier: backend
+    spec:
+      containers:
+      - name: credify-backend
+        image: genuinegurus/credify-backend:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8000
+          name: http
+        env:
+        - name: DATABASE_URL
+          value: "postgresql://$(DATABASE_USER):$(DB_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)"
+        - name: REDIS_URL
+          value: "redis://:$(REDIS_PASSWORD)@$(REDIS_HOST):$(REDIS_PORT)"
+        - name: JWT_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: credify-secrets
+              key: jwt-secret
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: credify-secrets
+              key: db-password
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: credify-secrets
+              key: redis-password
+        envFrom:
+        - configMapRef:
+            name: credify-config
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        volumeMounts:
+        - name: uploads
+          mountPath: /app/uploads
+        - name: logs
+          mountPath: /app/logs
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: uploads
+        persistentVolumeClaim:
+          claimName: credify-uploads-pvc
+      - name: logs
+        persistentVolumeClaim:
+          claimName: credify-logs-pvc
+      securityContext:
+        fsGroup: 1000
+      restartPolicy: Always
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: credify-backend-service
+  namespace: credify
+  labels:
+    app: credify-backend
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8000
+    targetPort: 8000
+    protocol: TCP
+    name: http
+  selector:
+    app: credify-backend
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: credify-uploads-pvc
+  namespace: credify
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: fast-ssd
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: credify-logs-pvc
+  namespace: credify
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 5Gi
+  storageClassName: fast-ssd

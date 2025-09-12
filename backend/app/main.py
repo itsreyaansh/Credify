@@ -10,12 +10,20 @@ from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 import logging
 import time
 from typing import Dict, Any
 
 from app.config import get_settings
-from app.database import engine, Base, test_connection
+from app.database import engine, Base, test_connection, init_database
+from app.logging_config import setup_logging, get_logger
+from app.middleware import (
+    add_middleware, 
+    validation_exception_handler,
+    http_exception_handler,
+    general_exception_handler
+)
 
 # Import API routers
 from app.api import (
@@ -23,12 +31,14 @@ from app.api import (
     certificates_router,
     admin_router,
     public_router,
-    ai_router
+    ai_router,
+    sih_demo_router
 )
+from app.api.health import router as health_router
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+# Setup advanced logging
+setup_logging()
+logger = get_logger("main")
 
 # Get settings
 settings = get_settings()
@@ -41,43 +51,72 @@ app = FastAPI(
     docs_url="/api/docs" if settings.DEBUG else None,
     redoc_url="/api/redoc" if settings.DEBUG else None,
     openapi_url="/api/openapi.json" if settings.DEBUG else None,
+    swagger_ui_parameters={"defaultModelsExpandDepth": -1} if settings.DEBUG else None
 )
 
-# Security middleware
-app.add_middleware(
-    TrustedHostMiddleware, 
-    allowed_hosts=["credify.reyaansh.tech", "api.credify.reyaansh.tech", "localhost", "127.0.0.1"]
-)
+# Add comprehensive middleware stack
+add_middleware(app)
 
-# CORS middleware
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"] if settings.DEBUG else ["https://credify.reyaansh.tech"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"]
-)
+# Add exception handlers
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
+app.add_exception_handler(HTTPException, http_exception_handler)
+app.add_exception_handler(Exception, general_exception_handler)
 
-# Create database tables
 @app.on_event("startup")
 async def startup_event():
     """Initialize application on startup"""
-    logger.info("🚀 Starting Credify National Platform...")
+    logger.info("🚀 Starting Credify National Platform...", extra={
+        "environment": settings.ENVIRONMENT,
+        "debug": settings.DEBUG,
+        "version": "1.0.0"
+    })
     
-    # Test database connection
-    if test_connection():
-        # Create database tables
-        Base.metadata.create_all(bind=engine)
-        logger.info("✅ Database tables created successfully")
-    else:
-        logger.error("❌ Database connection failed")
+    # Initialize database with proper error handling
+    try:
+        init_database()
+        logger.info("✅ Database initialized successfully")
+    except Exception as e:
+        logger.critical("❌ Database initialization failed", extra={"error": str(e)}, exc_info=True)
+        raise
     
-    logger.info("🎯 Credify platform started successfully!")
+    # Initialize health service
+    try:
+        from app.services.health_service import health_service
+        logger.info("✅ Health monitoring service initialized")
+    except Exception as e:
+        logger.error(f"❌ Health service initialization failed: {str(e)}")
+    
+    # Initialize authentication service
+    try:
+        from app.services.auth_service import auth_service
+        logger.info("✅ Advanced authentication service initialized")
+    except Exception as e:
+        logger.error(f"❌ Auth service initialization failed: {str(e)}")
+    
+    # Initialize SIH demo service
+    try:
+        from app.services.sih_demo_service import sih_demo_service
+        logger.info("✅ SIH 2025 demo service initialized")
+    except Exception as e:
+        logger.error(f"❌ SIH demo service initialization failed: {str(e)}")
+    
+    logger.info(
+        "🎯 Credify platform started successfully!",
+        extra={
+            "startup_time": time.time(),
+            "services_initialized": [
+                "database", "auth_service", "health_service", "sih_demo_service"
+            ]
+        }
+    )
 
 @app.on_event("shutdown")
 async def shutdown_event():
     """Cleanup on application shutdown"""
-    logger.info("🛑 Shutting down Credify National Platform...")
+    logger.info(
+        "🛑 Shutting down Credify National Platform...",
+        extra={"shutdown_time": time.time()}
+    )
 
 # Health check endpoint
 @app.get("/", tags=["health"])
@@ -118,36 +157,10 @@ app.include_router(certificates_router)
 app.include_router(admin_router)
 app.include_router(public_router)
 app.include_router(ai_router)
+app.include_router(health_router)
+app.include_router(sih_demo_router)
 
-# Global exception handler
-@app.exception_handler(Exception)
-async def global_exception_handler(request: Request, exc: Exception):
-    """Global exception handler for better error responses"""
-    logger.error(f"Global exception on {request.url}: {exc}")
-    
-    return JSONResponse(
-        status_code=500,
-        content={
-            "error": "Internal server error",
-            "message": "An unexpected error occurred. Please try again later.",
-            "request_id": getattr(request.state, "request_id", "unknown"),
-            "timestamp": time.time()
-        }
-    )
-
-# Rate limiting exception handler
-@app.exception_handler(429)
-async def rate_limit_handler(request: Request, exc: HTTPException):
-    """Custom rate limiting response"""
-    return JSONResponse(
-        status_code=429,
-        content={
-            "error": "Rate limit exceeded",
-            "message": "Too many requests. Please try again later.",
-            "retry_after": 60,
-            "timestamp": time.time()
-        }
-    )
+# Note: Exception handlers are now configured in middleware.py and added above
 
 if __name__ == "__main__":
     import uvicorn

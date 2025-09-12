@@ -1,0 +1,500 @@
+version: '3.8'
+
+# Credify Production Infrastructure
+# Team GenuineGurus - SIH 2025
+# Production: credify.reyaansh.tech
+# Demo: demo.reyaansh.tech
+
+services:
+  # =============================================================================
+  # CORE APPLICATION SERVICES
+  # =============================================================================
+  
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: credify-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: credify_production
+      POSTGRES_USER: credify
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CredifySecure2025!}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d
+      - ./database/backups:/backups
+    networks:
+      - credify-network
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U credify -d credify_production"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+  # Redis Cache & Session Store
+  redis:
+    image: redis:7-alpine
+    container_name: credify-redis
+    restart: unless-stopped
+    command: >
+      redis-server 
+      --appendonly yes 
+      --requirepass ${REDIS_PASSWORD:-CredifyRedis2025!}
+      --maxmemory 512mb
+      --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf
+    networks:
+      - credify-network
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # Credify Backend API
+  credify-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        - ENVIRONMENT=production
+    container_name: credify-backend
+    restart: unless-stopped
+    environment:
+      - ENVIRONMENT=production
+      - DEBUG=false
+      - DEMO_MODE=true
+      - DOMAIN=${DOMAIN:-credify.reyaansh.tech}
+      - API_BASE_URL=https://api.${DOMAIN:-credify.reyaansh.tech}
+      - FRONTEND_URL=https://${DOMAIN:-credify.reyaansh.tech}
+      - DATABASE_URL=postgresql://credify:${POSTGRES_PASSWORD:-CredifySecure2025!}@postgres:5432/credify_production
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-CredifyRedis2025!}@redis:6379/0
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-$(openssl rand -hex 64)}
+      - TEAM_LEADER=Reyaansh Jhaveri
+      - COLLEGE_NAME=C. K. Pithawalla College Of Engineering and Technology
+      - SIH_DEMO_ENABLED=true
+      - PRIORITY_STATES=Gujarat,Maharashtra,Jharkhand,Delhi
+    volumes:
+      - uploads_data:/app/uploads
+      - logs_data:/app/logs
+      - ./backend/ml_models:/app/ml_models
+    networks:
+      - credify-network
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "5"
+
+  # Credify Demo Backend (Separate instance for demo.reyaansh.tech)
+  credify-demo:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        - ENVIRONMENT=demo
+    container_name: credify-demo
+    restart: unless-stopped
+    environment:
+      - ENVIRONMENT=demo
+      - DEBUG=false
+      - DEMO_MODE=true
+      - DOMAIN=demo.reyaansh.tech
+      - API_BASE_URL=https://api.demo.reyaansh.tech
+      - FRONTEND_URL=https://demo.reyaansh.tech
+      - DATABASE_URL=postgresql://credify:${POSTGRES_PASSWORD:-CredifySecure2025!}@postgres:5432/credify_demo
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-CredifyRedis2025!}@redis:6379/1
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-$(openssl rand -hex 64)}
+      - TEAM_LEADER=Reyaansh Jhaveri
+      - COLLEGE_NAME=C. K. Pithawalla College Of Engineering and Technology
+      - SIH_DEMO_ENABLED=true
+      - SIH_JUDGE_ACCESS=true
+      - PRIORITY_STATES=Gujarat,Maharashtra,Jharkhand,Delhi
+    volumes:
+      - demo_uploads:/app/uploads
+      - demo_logs:/app/logs
+      - ./backend/ml_models:/app/ml_models
+    networks:
+      - credify-network
+    ports:
+      - "8001:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "200m"
+        max-file: "5"
+
+  # =============================================================================
+  # REVERSE PROXY & LOAD BALANCER
+  # =============================================================================
+
+  # Nginx Reverse Proxy with SSL
+  nginx:
+    image: nginx:alpine
+    container_name: credify-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./certs:/etc/nginx/certs:ro
+      - ./frontend/dist:/var/www/html:ro
+      - nginx_logs:/var/log/nginx
+    networks:
+      - credify-network
+    depends_on:
+      - credify-backend
+      - credify-demo
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+
+  # =============================================================================
+  # MONITORING & OBSERVABILITY
+  # =============================================================================
+
+  # Prometheus - Metrics Collection
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: credify-prometheus
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - credify-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Grafana - Metrics Visualization
+  grafana:
+    image: grafana/grafana:latest
+    container_name: credify-grafana
+    restart: unless-stopped
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-CredifyGrafana2025!}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SERVER_DOMAIN=monitoring.${DOMAIN:-credify.reyaansh.tech}
+      - GF_SERVER_ROOT_URL=https://monitoring.${DOMAIN:-credify.reyaansh.tech}
+    ports:
+      - "3001:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks:
+      - credify-network
+    depends_on:
+      - prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Node Exporter - System Metrics
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: credify-node-exporter
+    restart: unless-stopped
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.rootfs=/rootfs'
+      - '--path.sysfs=/host/sys'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+    ports:
+      - "9100:9100"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    networks:
+      - credify-network
+
+  # =============================================================================
+  # LOGGING STACK (ELK)
+  # =============================================================================
+
+  # Elasticsearch - Log Storage
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: credify-elasticsearch
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms1g -Xmx1g"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - credify-network
+    ports:
+      - "9200:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Kibana - Log Visualization
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.11.0
+    container_name: credify-kibana
+    restart: unless-stopped
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - SERVER_HOST=0.0.0.0
+      - SERVER_NAME=logs.${DOMAIN:-credify.reyaansh.tech}
+    ports:
+      - "5601:5601"
+    networks:
+      - credify-network
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:5601/api/status || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Logstash - Log Processing
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.11.0
+    container_name: credify-logstash
+    restart: unless-stopped
+    volumes:
+      - ./logging/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - ./logging/logstash/config:/usr/share/logstash/config:ro
+      - logs_data:/var/log/credify:ro
+    networks:
+      - credify-network
+    ports:
+      - "5044:5044"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  # =============================================================================
+  # SECURITY & BACKUP SERVICES
+  # =============================================================================
+
+  # Backup Service
+  backup-service:
+    build:
+      context: ./services/backup
+      dockerfile: Dockerfile
+    container_name: credify-backup
+    restart: unless-stopped
+    environment:
+      - POSTGRES_HOST=postgres
+      - POSTGRES_USER=credify
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-CredifySecure2025!}
+      - POSTGRES_DB=credify_production
+      - BACKUP_SCHEDULE=0 2 * * *  # Daily at 2 AM
+      - BACKUP_RETENTION_DAYS=30
+      - S3_BUCKET=${BACKUP_S3_BUCKET:-credify-backups}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+    volumes:
+      - backup_data:/backups
+      - postgres_data:/var/lib/postgresql/data:ro
+      - uploads_data:/app/uploads:ro
+    networks:
+      - credify-network
+    depends_on:
+      - postgres
+      - credify-backend
+
+  # SSL Certificate Manager (Let's Encrypt)
+  certbot:
+    image: certbot/certbot:latest
+    container_name: credify-certbot
+    restart: "no"
+    volumes:
+      - ./certs:/etc/letsencrypt
+      - ./frontend/dist:/var/www/certbot
+    networks:
+      - credify-network
+    command: >
+      sh -c "
+      while :; do
+        certbot renew --webroot --webroot-path=/var/www/certbot
+        sleep 12h
+      done
+      "
+
+  # =============================================================================
+  # UTILITY SERVICES
+  # =============================================================================
+
+  # Redis Commander - Redis Management UI
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: credify-redis-commander
+    restart: unless-stopped
+    environment:
+      - REDIS_HOSTS=local:redis:6379:1:${REDIS_PASSWORD:-CredifyRedis2025!}
+    ports:
+      - "8081:8081"
+    networks:
+      - credify-network
+    depends_on:
+      - redis
+
+  # PgAdmin - PostgreSQL Management UI
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: credify-pgadmin
+    restart: unless-stopped
+    environment:
+      - PGADMIN_DEFAULT_EMAIL=admin@credify.reyaansh.tech
+      - PGADMIN_DEFAULT_PASSWORD=${PGADMIN_PASSWORD:-CredifyPgAdmin2025!}
+      - PGADMIN_LISTEN_PORT=80
+    ports:
+      - "8080:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    networks:
+      - credify-network
+    depends_on:
+      - postgres
+
+  # Health Check Service
+  healthcheck:
+    build:
+      context: ./services/healthcheck
+      dockerfile: Dockerfile
+    container_name: credify-healthcheck
+    restart: unless-stopped
+    environment:
+      - HEALTH_CHECK_INTERVAL=60
+      - NOTIFICATION_EMAIL=admin@credify.reyaansh.tech
+      - SMTP_HOST=smtp.gmail.com
+      - SMTP_PORT=587
+      - SMTP_USER=${SMTP_USERNAME}
+      - SMTP_PASSWORD=${SMTP_PASSWORD}
+    networks:
+      - credify-network
+    depends_on:
+      - credify-backend
+      - credify-demo
+      - postgres
+      - redis
+
+# =============================================================================
+# NETWORKS
+# =============================================================================
+
+networks:
+  credify-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+# =============================================================================
+# VOLUMES
+# =============================================================================
+
+volumes:
+  # Database
+  postgres_data:
+    driver: local
+  
+  # Cache
+  redis_data:
+    driver: local
+    
+  # Application Data
+  uploads_data:
+    driver: local
+  demo_uploads:
+    driver: local
+  logs_data:
+    driver: local
+  demo_logs:
+    driver: local
+    
+  # Monitoring
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local
+    
+  # Logging
+  elasticsearch_data:
+    driver: local
+    
+  # Management
+  pgadmin_data:
+    driver: local
+    
+  # Backup
+  backup_data:
+    driver: local
+    
+  # Nginx
+  nginx_logs:
+    driver: local

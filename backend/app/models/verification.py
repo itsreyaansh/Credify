@@ -99,6 +99,7 @@ class VerificationRequest(Base):
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
     
     # Additional metadata
+    request_metadata = Column(JSON, default=dict, nullable=False)
     extra_data = Column(JSON, default=dict, nullable=False)
     tags = Column(JSON, default=list, nullable=False)
     
@@ -295,8 +296,8 @@ class BatchVerificationRequest(Base):
     
     # Relationships
     requester = relationship("User")
-    individual_requests = relationship("VerificationRequest", 
-                                     primaryjoin="BatchVerificationRequest.batch_id == foreign(VerificationRequest.metadata['batch_id'].astext)")
+    # individual_requests = relationship("VerificationRequest", 
+    #                                  primaryjoin="BatchVerificationRequest.batch_id == foreign(VerificationRequest.request_metadata)")
     
     def __repr__(self):
         return f"<BatchVerificationRequest(batch_id={self.batch_id}, total={self.total_items}, status={self.status})>"

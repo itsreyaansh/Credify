@@ -1,0 +1,101 @@
+{
+  "metadata": {
+    "purpose": "SIH Judge Testing",
+    "generated_at": "2025-09-12T16:33:54.126424",
+    "total_certificates": 4
+  },
+  "certificates": [
+    {
+      "id": "ea651558-7c20-42d9-806d-b689c4f0695a",
+      "certificate_number": "IITB/UG/2024/7742",
+      "student_name": "Sagar Krishnan",
+      "course": "Master of Technology",
+      "institution": "Indian Institute of Technology Bombay",
+      "institution_code": "IITB",
+      "graduation_date": "2024-05-25",
+      "issue_date": "2024-07-22",
+      "grade": "First Class",
+      "cgpa": 9.11,
+      "is_authentic": true,
+      "fraud_indicators": [],
+      "verification_confidence": 0.9624086855925829,
+      "blockchain_hash": "0x5dead1fe3d5b48c89f2696d517759951",
+      "state": "MH",
+      "university_type": "Central",
+      "recognition_status": "UGC + AICTE",
+      "created_for_demo": true
+    },
+    {
+      "id": "27360325-eec8-4c39-b302-9b64b5ab9e20",
+      "certificate_number": "GIT/UG/2024/7265",
+      "student_name": "Amit Chandra",
+      "course": "Master of Surgery",
+      "institution": "Global Institute of Technology",
+      "institution_code": "GIT",
+      "graduation_date": "2024-06-11",
+      "issue_date": "2024-08-13",
+      "grade": "First Class",
+      "cgpa": 8.32,
+      "is_authentic": false,
+      "fraud_indicators": [
+        "Institution not found in UGC database",
+        "Invalid institution registration number",
+        "Suspicious institution website domain"
+      ],
+      "verification_confidence": 0.12,
+      "blockchain_hash": null,
+      "state": "Unknown",
+      "university_type": "Fake",
+      "recognition_status": "Forged",
+      "created_for_demo": true
+    },
+    {
+      "id": "a671b04d-64f7-44a7-956d-9df73d2940d2",
+      "certificate_number": "MAHE/UG/2023/3976",
+      "student_name": "Ankit Ahmed",
+      "course": "Master of Business Administration",
+      "institution": "Manipal Academy of Higher Education",
+      "institution_code": "MAHE",
+      "graduation_date": "2023-07-22",
+      "issue_date": "2023-11-11",
+      "grade": "First Class with Distinction",
+      "cgpa": 10.0,
+      "is_authentic": false,
+      "fraud_indicators": [
+        "Grade field shows signs of modification",
+        "Font inconsistency in grade section",
+        "Digital signature mismatch for grade data"
+      ],
+      "verification_confidence": 0.4436461520313458,
+      "blockchain_hash": null,
+      "state": "KA",
+      "university_type": "Private",
+      "recognition_status": "UGC",
+      "created_for_demo": true
+    },
+    {
+      "id": "ea980b28-0637-424a-a8c8-90a3c7930774",
+      "certificate_number": "VIT/UG/2022/2401",
+      "student_name": "Sonali Nair",
+      "course": "Master of Laws",
+      "institution": "VIT University",
+      "institution_code": "VIT",
+      "graduation_date": "2022-07-19",
+      "issue_date": "2022-11-13",
+      "grade": "First Class",
+      "cgpa": 8.29,
+      "is_authentic": false,
+      "fraud_indicators": [
+        "Digital signature verification failed",
+        "Signature metadata inconsistent",
+        "Invalid signature certificate chain"
+      ],
+      "verification_confidence": 0.20574413210176057,
+      "blockchain_hash": null,
+      "state": "TN",
+      "university_type": "Private",
+      "recognition_status": "UGC",
+      "created_for_demo": true
+    }
+  ]
+}

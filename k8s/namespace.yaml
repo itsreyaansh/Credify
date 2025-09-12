@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: credify
+  labels:
+    name: credify
+    purpose: certificate-verification
+    team: genuine-gurus
+    hackathon: sih-2025
