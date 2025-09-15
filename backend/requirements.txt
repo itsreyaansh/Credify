@@ -28,7 +28,7 @@ pandas==2.1.4
 pillow==10.1.0
 
 # NLP & Language Processing
-transformers==4.35.2
+transformers==4.53.0
 spacy==3.7.2
 torch==2.1.0
 
